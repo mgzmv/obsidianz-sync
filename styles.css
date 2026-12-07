@@ -1,0 +1,45 @@
+@keyframes obsidianz-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.obsidianz-spinning svg {
+  animation: obsidianz-spin 1.1s linear infinite;
+}
+
+.obsidianz-status-box {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  margin-bottom: 16px;
+  font-size: 0.9em;
+  line-height: 1.5;
+}
+
+.obsidianz-status-ok {
+  color: var(--color-green);
+  font-weight: 600;
+}
+
+.obsidianz-status-err {
+  color: var(--color-red);
+  font-weight: 600;
+}
+
+.obsidianz-log-list {
+  font-family: var(--font-monospace);
+  font-size: 0.82em;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 10px;
+  border-radius: 6px;
+  background-color: var(--background-primary-alt);
+  border: 1px solid var(--background-modifier-border);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

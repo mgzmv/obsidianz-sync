@@ -1,0 +1,9 @@
+{
+  "id": "obsidianz-sync",
+  "name": "Obsidianz Google Drive Sync",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Прямая двусторонняя синхронизация хранилища через личный Google Cloud OAuth 2.0 (Windows + iOS, без сторонних серверов и без VPN).",
+  "author": "Alisher",
+  "isDesktopOnly": false
+}
