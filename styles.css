@@ -43,3 +43,112 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* HDRezka Movie Search Modal (Desktop + iOS friendly) */
+.obsidianz-movie-modal {
+  max-width: 600px;
+}
+
+.obsidianz-search-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.obsidianz-search-input {
+  flex: 1;
+  padding: 10px 12px;
+  font-size: 1em;
+  border-radius: 8px;
+}
+
+.obsidianz-results-list {
+  max-height: 250px;
+  overflow-y: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  margin-bottom: 14px;
+  background: var(--background-secondary);
+}
+
+.obsidianz-result-item {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  transition: background-color 0.12s ease;
+}
+
+.obsidianz-result-item:last-child {
+  border-bottom: none;
+}
+
+.obsidianz-result-item:hover,
+.obsidianz-result-item.is-selected {
+  background-color: var(--background-modifier-hover);
+}
+
+.obsidianz-result-item.is-selected {
+  border-left: 3px solid var(--interactive-accent);
+}
+
+.obsidianz-result-title {
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.obsidianz-result-sub {
+  font-size: 0.84em;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.obsidianz-kp-badge {
+  font-size: 0.82em;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  white-space: nowrap;
+}
+
+.obsidianz-rating-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 14px 0;
+}
+
+.obsidianz-rating-btn {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.obsidianz-rating-btn.is-active {
+  background-color: var(--interactive-accent) !important;
+  color: var(--text-on-accent) !important;
+}
+
+.obsidianz-form-section {
+  padding-top: 8px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.obsidianz-review-area {
+  width: 100%;
+  min-height: 70px;
+  margin-top: 6px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  resize: vertical;
+  font-family: inherit;
+}

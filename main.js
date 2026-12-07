@@ -3,16 +3,17 @@
 const {
   Plugin,
   PluginSettingTab,
+  Modal,
   Setting,
   Notice,
   requestUrl,
   normalizePath,
   TFile,
-  TFolder,
-  setIcon,
 } = require("obsidian");
 
 const FOLDER_MIME = "application/vnd.google-apps.folder";
+const PLUGIN_ID = "obsidianz-sync";
+const GITHUB_RAW_BASE = "https://raw.githubusercontent.com/mgzmv/obsidianz-sync/main";
 
 const DEFAULT_SETTINGS = {
   clientId: "",
@@ -23,16 +24,71 @@ const DEFAULT_SETTINGS = {
   autoPollEnabled: true,
   autoPollMinutes: 2,
   showNotices: false,
+  hdrezkaDomain: "https://hdrezka.name",
+  moviesFolder: "Кинотека/Фильмы",
   rootFolderId: "",
   lastSyncTime: 0,
   lastSyncSummary: "Ещё не синхронизировано",
   lastSyncLogs: [],
-  // Map of vaultPath -> { driveId, sha256, localMtime, localSize }
   syncedIndex: {},
+};
+
+const HDREZKA_TYPE_MAP = {
+  films: "Фильм",
+  series: "Сериал",
+  cartoons: "Мультфильм",
+  animation: "Аниме",
+};
+
+const HDREZKA_GENRE_MAP = {
+  fiction: "Фантастика",
+  action: "Боевик",
+  drama: "Драма",
+  comedy: "Комедия",
+  thriller: "Триллер",
+  horror: "Ужасы",
+  detective: "Детектив",
+  adventures: "Приключения",
+  fantasy: "Фэнтези",
+  melodrama: "Мелодрама",
+  biographical: "Биография",
+  historical: "История",
+  crime: "Криминал",
+  military: "Военный",
+  family: "Семейный",
+  musical: "Мюзикл",
+  sport: "Спорт",
+  western: "Вестерн",
+  documentary: "Документальный",
+  foreign: "Зарубежный",
+  russian: "Русский",
+  cognitive: "Познавательный",
+  erotic: "Эротика",
+  kids: "Детский",
+  standup: "Стендап",
+  short: "Короткометражка",
 };
 
 function escapeDriveQuery(str) {
   return String(str).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+}
+
+function sanitizeFileName(name) {
+  return String(name)
+    .replace(/[\\/:*?"<>|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function yamlQuote(val) {
+  const s = String(val ?? "").replace(/\r?\n/g, " ").trim();
+  return `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+function todayIsoDate() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 function guessMimeType(filePath) {
@@ -84,7 +140,6 @@ async function computeVaultKey(vaultName) {
   return `${asciiPrefix}_${hash.slice(0, 12)}`;
 }
 
-// Google Drive appProperties requires (key + value) <= 124 UTF-8 bytes per entry.
 function encodePathProps(vaultPath) {
   const encoder = new TextEncoder();
   const props = {};
@@ -138,7 +193,9 @@ function buildMultipartBody(metadataObj, fileArrayBuffer, fileMimeType) {
   const fileBytes = new Uint8Array(fileArrayBuffer || new ArrayBuffer(0));
   const footerPart = encoder.encode(`\r\n--${boundary}--\r\n`);
 
-  const combined = new Uint8Array(headerPart.byteLength + fileBytes.byteLength + footerPart.byteLength);
+  const combined = new Uint8Array(
+    headerPart.byteLength + fileBytes.byteLength + footerPart.byteLength
+  );
   combined.set(headerPart, 0);
   combined.set(fileBytes, headerPart.byteLength);
   combined.set(footerPart, headerPart.byteLength + fileBytes.byteLength);
@@ -172,6 +229,331 @@ function formatTimeShort(ts) {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
+// --- HDRezka Live Search & Metadata Helpers ---
+function parseHdrezkaAjaxHtml(html, baseDomain) {
+  const doc = new DOMParser().parseFromString(html || "", "text/html");
+  const links = Array.from(doc.querySelectorAll("ul.b-search__section_list li a"));
+  const results = [];
+
+  for (const a of links) {
+    let href = a.getAttribute("href") || "";
+    if (!href) continue;
+    if (href.startsWith("/")) {
+      href = baseDomain.replace(/\/+$/, "") + href;
+    }
+
+    const entyEl = a.querySelector(".enty");
+    const title = entyEl ? entyEl.textContent.trim() : "";
+    if (!title) continue;
+
+    const ratingEl = a.querySelector(".rating i");
+    const kpRatingRaw = ratingEl ? parseFloat(ratingEl.textContent.trim()) : NaN;
+    const kpRating = !isNaN(kpRatingRaw) ? kpRatingRaw : null;
+
+    // Extract text outside .enty and .rating, e.g. " (Interstellar, 2014)"
+    const clone = a.cloneNode(true);
+    const cEnty = clone.querySelector(".enty");
+    if (cEnty) cEnty.remove();
+    const cRating = clone.querySelector(".rating");
+    if (cRating) cRating.remove();
+    const extraText = clone.textContent.trim();
+
+    let year = null;
+    let origTitle = "";
+    const parenMatch = extraText.match(/^\((.*)\)$/);
+    const inner = parenMatch ? parenMatch[1].trim() : extraText.replace(/^[(\s]+|[)\s]+$/g, "");
+
+    if (inner) {
+      const yearMatch = inner.match(/\b(19\d{2}|20\d{2})\b/);
+      if (yearMatch) {
+        year = parseInt(yearMatch[1], 10);
+      }
+      const parts = inner
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const nonMetaParts = parts.filter(
+        (p) =>
+          !/^(19\d{2}|20\d{2})(\s*-\s*.*)?$/.test(p) &&
+          !/^(сериал|мультфильм|аниме|фильм|тв|шоу)$/i.test(p)
+      );
+      if (nonMetaParts.length > 0) {
+        origTitle = nonMetaParts.join(", ");
+      }
+    }
+
+    // Parse category and genre from URL path: /films/fiction/2259-...
+    let type = "Фильм";
+    let genre = "";
+    try {
+      const u = new URL(href);
+      const segs = u.pathname.split("/").filter(Boolean);
+      if (segs.length >= 1 && HDREZKA_TYPE_MAP[segs[0]]) {
+        type = HDREZKA_TYPE_MAP[segs[0]];
+      }
+      if (segs.length >= 2 && HDREZKA_GENRE_MAP[segs[1]]) {
+        genre = HDREZKA_GENRE_MAP[segs[1]];
+      }
+    } catch {}
+
+    results.push({
+      title,
+      origTitle,
+      year,
+      type,
+      genre,
+      kpRating,
+      hdrezkaUrl: href,
+      rawMeta: inner,
+    });
+  }
+
+  return results;
+}
+
+class AddMovieModal extends Modal {
+  constructor(app, plugin) {
+    super(app);
+    this.plugin = plugin;
+    this.results = [];
+    this.selected = null;
+    this.myRating = 8;
+    this.status = "Просмотрено";
+    this.watchedDate = todayIsoDate();
+    this.reviewText = "";
+    this.searchTimer = null;
+  }
+
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass("obsidianz-movie-modal");
+
+    contentEl.createEl("h2", { text: "🎬 Добавить фильм или сериал (HDRezka)" });
+
+    const searchRow = contentEl.createDiv({ cls: "obsidianz-search-row" });
+    const searchInput = searchRow.createEl("input", {
+      type: "text",
+      cls: "obsidianz-search-input",
+      placeholder: "Введите название (например: Интерстеллар, Джентльмены)...",
+    });
+
+    const searchBtn = searchRow.createEl("button", { text: "Найти" });
+
+    const resultsContainer = contentEl.createDiv({ cls: "obsidianz-results-list" });
+    resultsContainer.style.display = "none";
+
+    const formSection = contentEl.createDiv({ cls: "obsidianz-form-section" });
+    formSection.style.display = "none";
+
+    const selectedHeader = formSection.createEl("div", {
+      cls: "obsidianz-status-box",
+    });
+
+    // Status selector
+    let statusDropdown = null;
+    new Setting(formSection).setName("Статус").addDropdown((dd) => {
+      statusDropdown = dd;
+      dd.addOption("Просмотрено", "✅ Просмотрено");
+      dd.addOption("Любимое", "🏆 Любимое");
+      dd.addOption("Смотрю", "▶️ Смотрю сейчас");
+      dd.addOption("Хочу посмотреть", "🎯 Хочу посмотреть");
+      dd.addOption("Брошено", "⏹ Брошено");
+      dd.setValue(this.status);
+      dd.onChange((val) => {
+        this.status = val;
+        if (val === "Хочу посмотреть") {
+          this.myRating = null;
+          renderRatingButtons();
+        } else if (this.myRating === null) {
+          this.myRating = 8;
+          renderRatingButtons();
+        }
+      });
+    });
+
+    // 1..10 Rating quick buttons
+    formSection.createEl("div", {
+      text: "Моя оценка:",
+      attr: { style: "font-weight: 600; margin-top: 8px;" },
+    });
+    const ratingGrid = formSection.createDiv({ cls: "obsidianz-rating-grid" });
+
+    const renderRatingButtons = () => {
+      ratingGrid.empty();
+      const noneBtn = ratingGrid.createEl("button", {
+        text: "Без оценки",
+        cls: "obsidianz-rating-btn" + (this.myRating === null ? " is-active" : ""),
+      });
+      noneBtn.onclick = () => {
+        this.myRating = null;
+        renderRatingButtons();
+      };
+
+      for (let r = 1; r <= 10; r++) {
+        const b = ratingGrid.createEl("button", {
+          text: String(r),
+          cls: "obsidianz-rating-btn" + (this.myRating === r ? " is-active" : ""),
+        });
+        b.onclick = () => {
+          this.myRating = r;
+          renderRatingButtons();
+        };
+      }
+    };
+    renderRatingButtons();
+
+    // Watched date
+    new Setting(formSection).setName("Дата просмотра").addText((txt) => {
+      txt.inputEl.type = "date";
+      txt.setValue(this.watchedDate);
+      txt.onChange((v) => {
+        this.watchedDate = v || todayIsoDate();
+      });
+    });
+
+    // Personal review
+    formSection.createEl("div", {
+      text: "Мои впечатления / заметка (необязательно):",
+      attr: { style: "font-weight: 600; margin-top: 6px;" },
+    });
+    const reviewArea = formSection.createEl("textarea", {
+      cls: "obsidianz-review-area",
+      placeholder: "Чем запомнился фильм, с кем смотрел, любимый момент...",
+    });
+    reviewArea.addEventListener("input", () => {
+      this.reviewText = reviewArea.value;
+    });
+
+    const saveBtn = formSection.createEl("button", {
+      text: "✅ Сохранить в Кинотеку",
+      cls: "mod-cta",
+      attr: { style: "width: 100%; padding: 10px; font-size: 1em;" },
+    });
+
+    const selectMovie = (item, rowEl) => {
+      this.selected = item;
+      Array.from(resultsContainer.querySelectorAll(".obsidianz-result-item")).forEach((el) =>
+        el.removeClass("is-selected")
+      );
+      rowEl.addClass("is-selected");
+
+      selectedHeader.empty();
+      selectedHeader.createEl("div", {
+        text: `${item.title} ${item.year ? `(${item.year})` : ""}`,
+        attr: { style: "font-weight: 700; font-size: 1.05em;" },
+      });
+      selectedHeader.createEl("div", {
+        text: [
+          item.type,
+          item.genre,
+          item.origTitle,
+          item.kpRating ? `КП ${item.kpRating}` : "",
+        ]
+          .filter(Boolean)
+          .join(" • "),
+        attr: { style: "color: var(--text-muted); font-size: 0.88em; margin-top: 2px;" },
+      });
+      formSection.style.display = "block";
+    };
+
+    const runSearch = async () => {
+      const q = searchInput.value.trim();
+      if (q.length < 2) return;
+      searchBtn.disabled = true;
+      searchBtn.textContent = "Поиск...";
+      resultsContainer.style.display = "block";
+      resultsContainer.empty();
+      resultsContainer.createDiv({
+        text: "Ищем на HDRezka...",
+        attr: { style: "padding: 12px; color: var(--text-muted);" },
+      });
+
+      try {
+        const items = await this.plugin.searchHdrezka(q);
+        resultsContainer.empty();
+        if (!items.length) {
+          resultsContainer.createDiv({
+            text: "Ничего не найдено. Попробуйте уточнить название.",
+            attr: { style: "padding: 12px; color: var(--text-muted);" },
+          });
+          return;
+        }
+
+        items.forEach((item, idx) => {
+          const row = resultsContainer.createDiv({ cls: "obsidianz-result-item" });
+          const left = row.createDiv();
+          left.createDiv({ cls: "obsidianz-result-title", text: item.title });
+          left.createDiv({
+            cls: "obsidianz-result-sub",
+            text: [item.type, item.genre, item.origTitle, item.year]
+              .filter(Boolean)
+              .join(" • "),
+          });
+          if (item.kpRating) {
+            row.createSpan({ cls: "obsidianz-kp-badge", text: `КП ${item.kpRating}` });
+          }
+          row.onclick = () => selectMovie(item, row);
+          if (idx === 0) {
+            selectMovie(item, row);
+          }
+        });
+      } catch (err) {
+        resultsContainer.empty();
+        resultsContainer.createDiv({
+          text: `Ошибка поиска HDRezka: ${err.message || err}`,
+          attr: { style: "padding: 12px; color: var(--color-red);" },
+        });
+      } finally {
+        searchBtn.disabled = false;
+        searchBtn.textContent = "Найти";
+      }
+    };
+
+    searchBtn.onclick = runSearch;
+    searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runSearch();
+      }
+    });
+    searchInput.addEventListener("input", () => {
+      if (this.searchTimer) clearTimeout(this.searchTimer);
+      if (searchInput.value.trim().length >= 3) {
+        this.searchTimer = setTimeout(runSearch, 450);
+      }
+    });
+
+    saveBtn.onclick = async () => {
+      if (!this.selected) return;
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Подтягиваем постер и описание...";
+      try {
+        const file = await this.plugin.createMovieCardFromItem(this.selected, {
+          status: this.status,
+          myRating: this.myRating,
+          watchedDate: this.watchedDate,
+          review: this.reviewText,
+          openAfter: true,
+        });
+        new Notice(`🎬 Добавлено в Кинотеку: ${file.basename}`);
+        this.close();
+      } catch (err) {
+        new Notice(`Ошибка сохранения: ${err.message || err}`, 6000);
+        saveBtn.disabled = false;
+        saveBtn.textContent = "✅ Сохранить в Кинотеку";
+      }
+    };
+
+    setTimeout(() => searchInput.focus(), 50);
+  }
+
+  onClose() {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.contentEl.empty();
+  }
+}
+
 class ObsidianzSyncPlugin extends Plugin {
   async onload() {
     await this.loadSettings();
@@ -186,6 +568,14 @@ class ObsidianzSyncPlugin extends Plugin {
     this.pollIntervalId = null;
     this.settingTab = null;
 
+    this.movieRibbonEl = this.addRibbonIcon(
+      "clapperboard",
+      "Кинотека: Добавить фильм / сериал из HDRezka",
+      () => {
+        new AddMovieModal(this.app, this).open();
+      }
+    );
+
     this.ribbonEl = this.addRibbonIcon(
       "refresh-cw",
       "Obsidianz: Синхронизировать с Google Drive",
@@ -196,6 +586,14 @@ class ObsidianzSyncPlugin extends Plugin {
 
     this.statusBarEl = this.addStatusBarItem();
     this.updateStatusBar("idle");
+
+    this.addCommand({
+      id: "add-movie",
+      name: "🎬 Добавить фильм или сериал в Кинотеку (поиск HDRezka)",
+      callback: () => {
+        new AddMovieModal(this.app, this).open();
+      },
+    });
 
     this.addCommand({
       id: "sync",
@@ -234,7 +632,6 @@ class ObsidianzSyncPlugin extends Plugin {
     this.settingTab = new ObsidianzSettingTab(this.app, this);
     this.addSettingTab(this.settingTab);
 
-    // Watch vault mutations for automatic background push/sync
     const onVaultChange = (file) => {
       if (!this.settings.autoSyncOnChange || !this.isConfigured()) return;
       if (Date.now() < this.suppressEventsUntil) return;
@@ -261,7 +658,6 @@ class ObsidianzSyncPlugin extends Plugin {
       })
     );
 
-    // Sync when returning to the app (especially useful on iPhone / iOS)
     this.registerDomEvent(document, "visibilitychange", () => {
       if (document.visibilityState === "visible" && this.isConfigured()) {
         if (Date.now() - (this.settings.lastSyncTime || 0) > 20_000) {
@@ -290,6 +686,233 @@ class ObsidianzSyncPlugin extends Plugin {
     }
   }
 
+  // --- HDRezka Movie Search & Note Builder ---
+  async searchHdrezka(query) {
+    const domain = (this.settings.hdrezkaDomain || "https://hdrezka.name")
+      .trim()
+      .replace(/\/+$/, "");
+    const res = await requestUrl({
+      url: `${domain}/engine/ajax/search.php`,
+      method: "POST",
+      contentType: "application/x-www-form-urlencoded; charset=UTF-8",
+      headers: {
+        "X-Requested-With": "XMLHttpRequest",
+      },
+      body: new URLSearchParams({ q: query.trim() }).toString(),
+      throw: false,
+    });
+
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error(`HTTP ${res.status} от ${domain}`);
+    }
+    return parseHdrezkaAjaxHtml(res.text || "", domain);
+  }
+
+  async enrichMovieMetadata(item) {
+    let poster = "";
+    let cast = "";
+    let imdbId = "";
+    let synopsis = "";
+
+    const primaryLookup = (item.origTitle || item.title || "")
+      .split("/")[0]
+      .trim();
+
+    const imdbTask = (async () => {
+      if (!primaryLookup) return;
+      const slug = encodeURIComponent(primaryLookup.toLowerCase());
+      const res = await requestUrl({
+        url: `https://v3.sg.media-imdb.com/suggestion/x/${slug}.json`,
+        method: "GET",
+        throw: false,
+      });
+      if (res.status >= 200 && res.status < 300 && res.json && Array.isArray(res.json.d)) {
+        const candidates = res.json.d.filter((d) => d && d.i && d.i.imageUrl);
+        let best = null;
+        if (item.year) {
+          best =
+            candidates.find((d) => Number(d.y) === Number(item.year)) ||
+            candidates.find((d) => Math.abs(Number(d.y || 0) - Number(item.year)) <= 1);
+        }
+        if (!best && candidates.length > 0) {
+          best = candidates[0];
+        }
+        if (best) {
+          poster = best.i.imageUrl.replace(/\._V1_.*\.jpg$/i, "._V1_QL85_UX600_.jpg");
+          cast = best.s || "";
+          imdbId = best.id || "";
+        }
+      }
+    })();
+
+    const wikiTask = (async () => {
+      const q = `${item.title} ${item.year || ""} ${
+        item.type === "Сериал" ? "сериал" : item.type === "Мультфильм" ? "мультфильм" : "фильм"
+      }`.trim();
+      const url =
+        `https://ru.wikipedia.org/w/api.php?action=query&generator=search` +
+        `&gsrsearch=${encodeURIComponent(q)}&gsrlimit=1` +
+        `&prop=pageimages|extracts&piprop=thumbnail&pithumbsize=600` +
+        `&exintro=1&explaintext=1&format=json&origin=*`;
+      const res = await requestUrl({ url, method: "GET", throw: false });
+      if (res.status >= 200 && res.status < 300 && res.json && res.json.query && res.json.query.pages) {
+        const pages = Object.values(res.json.query.pages);
+        if (pages.length > 0 && pages[0]) {
+          const p = pages[0];
+          if (p.extract) {
+            synopsis = p.extract.trim().split(/\n+/).slice(0, 2).join("\n\n");
+          }
+          if (!poster && p.thumbnail && p.thumbnail.source) {
+            poster = p.thumbnail.source;
+          }
+        }
+      }
+    })();
+
+    await Promise.allSettled([imdbTask, wikiTask]);
+    return { poster, cast, imdbId, synopsis };
+  }
+
+  async createMovieCardFromItem(item, opts = {}) {
+    const status = opts.status || "Просмотрено";
+    const myRating =
+      opts.myRating !== undefined ? opts.myRating : status === "Хочу посмотреть" ? null : null;
+    const watchedDate =
+      status === "Хочу посмотреть" ? "" : opts.watchedDate || todayIsoDate();
+    const review = (opts.review || "").trim();
+
+    const extra = await this.enrichMovieMetadata(item);
+    const folder = normalizePath(this.settings.moviesFolder || "Кинотека/Фильмы");
+    await this.ensureLocalFolder(folder);
+
+    const safeBase = sanitizeFileName(
+      `${item.title}${item.year ? ` (${item.year})` : ""}`
+    );
+    const filePath = normalizePath(`${folder}/${safeBase}.md`);
+
+    const yamlLines = [
+      "---",
+      `title: ${yamlQuote(item.title)}`,
+      `original_title: ${yamlQuote(item.origTitle || "")}`,
+      `type: ${yamlQuote(item.type || "Фильм")}`,
+      `genre: ${yamlQuote(item.genre || "")}`,
+      item.year ? `year: ${item.year}` : `year: `,
+      `status: ${yamlQuote(status)}`,
+      myRating !== null && myRating !== "" ? `my_rating: ${Number(myRating)}` : `my_rating: `,
+      item.kpRating !== null && item.kpRating !== undefined
+        ? `kp_rating: ${Number(item.kpRating)}`
+        : `kp_rating: `,
+      watchedDate ? `watched_date: ${watchedDate}` : `watched_date: `,
+      `poster: ${yamlQuote(extra.poster || "")}`,
+      `hdrezka_url: ${yamlQuote(item.hdrezkaUrl || "")}`,
+      `cast: ${yamlQuote(extra.cast || "")}`,
+      "tags:",
+      "  - кино",
+      `  - ${(item.type || "фильм").toLowerCase()}`,
+      "---",
+    ];
+
+    const badges = [
+      item.type ? `**${item.type}**` : "",
+      item.genre ? item.genre : "",
+      item.year ? `${item.year}` : "",
+      item.kpRating ? `Кинопоиск: **${item.kpRating}**` : "",
+      myRating !== null && myRating !== "" ? `Моя оценка: **⭐ ${myRating}/10**` : "",
+    ]
+      .filter(Boolean)
+      .join(" • ");
+
+    const bodyLines = [
+      "",
+      `# ${item.title}${item.year ? ` (${item.year})` : ""}`,
+      "",
+      badges,
+      "",
+      item.hdrezkaUrl ? `▶️ **[Смотреть на HDRezka](${item.hdrezkaUrl})**` : "",
+      extra.cast ? `\n**В ролях:** ${extra.cast}` : "",
+      extra.poster ? `\n![Постер|240](${extra.poster})` : "",
+      "",
+    ];
+
+    if (extra.synopsis) {
+      bodyLines.push("> [!abstract] Описание");
+      for (const line of extra.synopsis.split("\n")) {
+        bodyLines.push(`> ${line}`);
+      }
+      bodyLines.push("");
+    }
+
+    bodyLines.push("## 💬 Мои впечатления");
+    bodyLines.push("");
+    bodyLines.push(review || "_Добавьте сюда свои мысли после просмотра..._");
+    bodyLines.push("");
+
+    const fullContent = yamlLines.join("\n") + bodyLines.join("\n");
+
+    let targetFile = this.app.vault.getAbstractFileByPath(filePath);
+    if (targetFile && targetFile instanceof TFile) {
+      await this.app.vault.modify(targetFile, fullContent);
+    } else {
+      targetFile = await this.app.vault.create(filePath, fullContent);
+    }
+
+    if (opts.openAfter && targetFile instanceof TFile) {
+      const leaf = this.app.workspace.getLeaf(false);
+      if (leaf) await leaf.openFile(targetFile);
+    }
+
+    return targetFile;
+  }
+
+  // CLI helper so Antigravity can add movies by search query in 1 call
+  async addMovieByQuery(query, opts = {}) {
+    const items = await this.searchHdrezka(query);
+    if (!items.length) {
+      throw new Error(`На HDRezka не найдено: ${query}`);
+    }
+    const chosen = opts.year
+      ? items.find((i) => Number(i.year) === Number(opts.year)) || items[0]
+      : items[0];
+    const file = await this.createMovieCardFromItem(chosen, opts);
+    return { path: file.path, chosen };
+  }
+
+  // --- Built-in Self-Updater from GitHub (No BRAT needed!) ---
+  async selfUpdateFromGitHub() {
+    const bust = `?t=${Date.now()}`;
+    const manRes = await requestUrl({
+      url: `${GITHUB_RAW_BASE}/manifest.json${bust}`,
+      method: "GET",
+      throw: false,
+    });
+    if (manRes.status !== 200 || !manRes.text) {
+      throw new Error(`Не удалось проверить версию на GitHub (HTTP ${manRes.status})`);
+    }
+    const remoteManifest = JSON.parse(manRes.text);
+    const [jsRes, cssRes] = await Promise.all([
+      requestUrl({ url: `${GITHUB_RAW_BASE}/main.js${bust}`, method: "GET", throw: false }),
+      requestUrl({ url: `${GITHUB_RAW_BASE}/styles.css${bust}`, method: "GET", throw: false }),
+    ]);
+    if (jsRes.status !== 200 || !jsRes.text) {
+      throw new Error(`Не удалось скачать main.js (HTTP ${jsRes.status})`);
+    }
+
+    const pluginDir = normalizePath(`${this.app.vault.configDir}/plugins/${PLUGIN_ID}`);
+    await this.app.vault.adapter.write(`${pluginDir}/manifest.json`, manRes.text);
+    await this.app.vault.adapter.write(`${pluginDir}/main.js`, jsRes.text);
+    if (cssRes.status === 200 && cssRes.text) {
+      await this.app.vault.adapter.write(`${pluginDir}/styles.css`, cssRes.text);
+    }
+
+    new Notice(`Obsidianz обновлён до версии ${remoteManifest.version}! Перезапуск...`);
+    setTimeout(async () => {
+      await this.app.plugins.disablePlugin(PLUGIN_ID);
+      await this.app.plugins.enablePlugin(PLUGIN_ID);
+    }, 300);
+    return remoteManifest.version;
+  }
+
+  // --- Sync Configuration & Helpers ---
   isConfigured() {
     return Boolean(
       this.settings.clientId.trim() &&
@@ -350,7 +973,6 @@ class ObsidianzSyncPlugin extends Plugin {
     await this.saveData(this.settings);
   }
 
-  // --- OAuth 2.0 Direct Google Token Exchange ---
   async getAccessToken(forceRefresh = false) {
     if (
       !forceRefresh &&
@@ -419,7 +1041,6 @@ class ObsidianzSyncPlugin extends Plugin {
     return res;
   }
 
-  // --- Google Drive Folder & File Primitives ---
   async ensureVaultRootFolder(vaultName, vaultKey) {
     if (this.settings.rootFolderId) {
       try {
@@ -475,7 +1096,7 @@ class ObsidianzSyncPlugin extends Plugin {
   }
 
   async loadRemoteFoldersMap(vaultKey, rootId) {
-    const folderMap = new Map(); // folderVaultPath -> driveFolderId
+    const folderMap = new Map();
     folderMap.set("", rootId);
 
     const q =
@@ -638,7 +1259,6 @@ class ObsidianzSyncPlugin extends Plugin {
         return res.json.id;
       } catch (err) {
         if (!String(err.message || "").includes("404")) throw err;
-        // Fall through to create if remote ID was purged
       }
     }
 
@@ -678,7 +1298,6 @@ class ObsidianzSyncPlugin extends Plugin {
     });
   }
 
-  // --- Local Vault Helpers ---
   async ensureLocalFolder(folderPath) {
     const clean = folderPath ? normalizePath(folderPath) : "";
     if (!clean || clean === ".") return;
@@ -767,11 +1386,12 @@ class ObsidianzSyncPlugin extends Plugin {
     return localMap;
   }
 
-  // --- Core 3-Way Sync Engine ---
   async runSync(mode = "bidirectional", manual = false) {
     if (!this.isConfigured()) {
       if (manual) {
-        new Notice("Obsidianz: сначала заполните Client ID, Client Secret и Refresh Token в настройках.");
+        new Notice(
+          "Obsidianz: сначала заполните Client ID, Client Secret и Refresh Token в настройках."
+        );
       }
       return { ok: false, reason: "not_configured" };
     }
@@ -832,7 +1452,6 @@ class ObsidianzSyncPlugin extends Plugin {
         const base = syncedIndex[path] || null;
 
         try {
-          // Case A: Both exist and already have identical content
           if (local && remote && local.sha256 === remote.sha256) {
             syncedIndex[path] = {
               driveId: remote.id,
@@ -843,13 +1462,11 @@ class ObsidianzSyncPlugin extends Plugin {
             continue;
           }
 
-          // Case B: Exists ONLY locally
           if (local && !remote) {
             const wasPreviouslySynced = Boolean(base && base.sha256);
             const localUnchangedSinceSync = wasPreviouslySynced && local.sha256 === base.sha256;
 
             if (wasPreviouslySynced && localUnchangedSinceSync) {
-              // Deleted on remote since last sync -> move local to Obsidian trash
               if (mode !== "push") {
                 await this.trashLocalFile(path);
                 delete syncedIndex[path];
@@ -857,7 +1474,6 @@ class ObsidianzSyncPlugin extends Plugin {
                 log(`Удалено локально (удалено в облаке): ${path}`);
               }
             } else if (mode !== "pull") {
-              // Brand-new local file OR modified locally after remote deleted it -> Upload!
               const buf = local.cachedBuffer || (await this.app.vault.readBinary(local.file));
               const driveId = await this.uploadFileToDrive({
                 vaultPath: path,
@@ -880,13 +1496,11 @@ class ObsidianzSyncPlugin extends Plugin {
             continue;
           }
 
-          // Case C: Exists ONLY remotely
           if (!local && remote) {
             const wasPreviouslySynced = Boolean(base && base.sha256);
             const remoteUnchangedSinceSync = wasPreviouslySynced && remote.sha256 === base.sha256;
 
             if (wasPreviouslySynced && remoteUnchangedSinceSync) {
-              // Deleted locally since last sync -> move remote to Google Drive Trash
               if (mode !== "pull") {
                 await this.trashRemoteFile(remote.id);
                 delete syncedIndex[path];
@@ -894,7 +1508,6 @@ class ObsidianzSyncPlugin extends Plugin {
                 log(`Удалено в корзину Google Drive: ${path}`);
               }
             } else if (mode !== "push") {
-              // Brand-new remote file OR modified remotely after local deletion -> Download!
               const buf = await this.downloadFileFromDrive(remote.id);
               const hash = remote.sha256 || (await sha256Hex(buf));
               const written = await this.writeLocalBinary(path, buf);
@@ -910,18 +1523,15 @@ class ObsidianzSyncPlugin extends Plugin {
             continue;
           }
 
-          // Case D: Both exist, neither locally nor remotely (stale syncedIndex entry)
           if (!local && !remote) {
             delete syncedIndex[path];
             continue;
           }
 
-          // Case E: Both exist, content differs (local.sha256 !== remote.sha256)
           const localChanged = !base || local.sha256 !== base.sha256;
           const remoteChanged = !base || remote.sha256 !== base.sha256;
 
           if (localChanged && !remoteChanged) {
-            // Only local changed -> Upload update
             if (mode !== "pull") {
               const buf = local.cachedBuffer || (await this.app.vault.readBinary(local.file));
               const driveId = await this.uploadFileToDrive({
@@ -943,7 +1553,6 @@ class ObsidianzSyncPlugin extends Plugin {
               log(`Обновлено в Google Drive: ${path}`);
             }
           } else if (!localChanged && remoteChanged) {
-            // Only remote changed -> Download update
             if (mode !== "push") {
               const buf = await this.downloadFileFromDrive(remote.id);
               const hash = remote.sha256 || (await sha256Hex(buf));
@@ -958,14 +1567,12 @@ class ObsidianzSyncPlugin extends Plugin {
               log(`Обновлено с Google Drive: ${path}`);
             }
           } else {
-            // True conflict: both sides changed independently -> preserve BOTH versions!
             if (mode === "pull") continue;
             const localBuf = local.cachedBuffer || (await this.app.vault.readBinary(local.file));
             const remoteBuf = await this.downloadFileFromDrive(remote.id);
             const conflictPath = formatConflictPath(path);
 
             if (local.mtime >= remote.mtime) {
-              // Keep local at primary path, save remote as conflict copy
               const cFile = await this.writeLocalBinary(conflictPath, remoteBuf);
               const cHash = remote.sha256 || (await sha256Hex(remoteBuf));
               const cDriveId = await this.uploadFileToDrive({
@@ -1000,7 +1607,6 @@ class ObsidianzSyncPlugin extends Plugin {
                 localSize: local.size,
               };
             } else {
-              // Remote is newer: save local as conflict copy, write remote to primary path
               const cFile = await this.writeLocalBinary(conflictPath, localBuf);
               const cDriveId = await this.uploadFileToDrive({
                 vaultPath: conflictPath,
@@ -1116,7 +1722,7 @@ class ObsidianzSettingTab extends PluginSettingTab {
     });
     title.style.marginBottom = "4px";
     this.statusBoxEl.createEl("div", {
-      text: `Хранилище: ${this.app.vault.getName()} • Отслеживается файлов: ${
+      text: `Версия: ${this.plugin.manifest.version} • Хранилище: ${this.app.vault.getName()} • Файлов в индексе: ${
         Object.keys(this.plugin.settings.syncedIndex || {}).length
       }`,
     });
@@ -1132,13 +1738,13 @@ class ObsidianzSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("h2", { text: "Obsidianz — Личная синхронизация Google Drive" });
+    containerEl.createEl("h2", { text: "Obsidianz — Google Drive Sync & Кинотека" });
 
     this.statusBoxEl = containerEl.createDiv({ cls: "obsidianz-status-box" });
 
     new Setting(containerEl)
-      .setName("Управление синхронизацией")
-      .setDesc("Прямой обмен с вашим Google Drive API (без сторонних серверов и без VPN).")
+      .setName("Синхронизация и обновление")
+      .setDesc("Прямая связь с вашим Google Drive и обновление плагина с GitHub без BRAT.")
       .addButton((btn) =>
         btn
           .setButtonText("Синхронизировать сейчас")
@@ -1153,6 +1759,56 @@ class ObsidianzSettingTab extends PluginSettingTab {
               btn.setButtonText("Синхронизировать сейчас");
               this.refreshStatusBox();
             }
+          })
+      )
+      .addButton((btn) =>
+        btn.setButtonText("🔄 Обновить плагин").onClick(async () => {
+          btn.setDisabled(true);
+          btn.setButtonText("Проверка...");
+          try {
+            await this.plugin.selfUpdateFromGitHub();
+          } catch (e) {
+            new Notice(`Ошибка обновления: ${e.message || e}`, 6000);
+            btn.setDisabled(false);
+            btn.setButtonText("🔄 Обновить плагин");
+          }
+        })
+      );
+
+    containerEl.createEl("h3", { text: "🎬 Кинотека (Поиск HDRezka)" });
+
+    new Setting(containerEl)
+      .setName("Быстрое добавление фильма")
+      .setDesc("Открыть окно живого поиска по HDRezka с автоподгрузкой постера и описания")
+      .addButton((btn) =>
+        btn.setButtonText("🎬 Добавить фильм").onClick(() => {
+          new AddMovieModal(this.app, this.plugin).open();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Зеркало HDRezka")
+      .setDesc("Рабочий адрес сайта (по умолчанию https://hdrezka.name)")
+      .addText((text) =>
+        text
+          .setPlaceholder("https://hdrezka.name")
+          .setValue(this.plugin.settings.hdrezkaDomain)
+          .onChange(async (val) => {
+            this.plugin.settings.hdrezkaDomain = val.trim() || "https://hdrezka.name";
+            await this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Папка для карточек фильмов")
+      .setDesc("Куда сохранять добавленные фильмы и сериалы")
+      .addText((text) =>
+        text
+          .setPlaceholder("Кинотека/Фильмы")
+          .setValue(this.plugin.settings.moviesFolder)
+          .onChange(async (val) => {
+            this.plugin.settings.moviesFolder = val.trim() || "Кинотека/Фильмы";
+            await this.plugin.saveSettings();
           })
       );
 
@@ -1178,7 +1834,7 @@ class ObsidianzSettingTab extends PluginSettingTab {
       .addText((text) => {
         text.inputEl.type = "password";
         text
-          .setPlaceholder("GOCSPX-...")
+          .setPlaceholder("Ваш Client Secret")
           .setValue(this.plugin.settings.clientSecret)
           .onChange(async (value) => {
             this.plugin.settings.clientSecret = value.trim();
@@ -1193,7 +1849,7 @@ class ObsidianzSettingTab extends PluginSettingTab {
       .addText((text) => {
         text.inputEl.type = "password";
         text
-          .setPlaceholder("1//0c...")
+          .setPlaceholder("Ваш Refresh Token")
           .setValue(this.plugin.settings.refreshToken)
           .onChange(async (value) => {
             this.plugin.settings.refreshToken = value.trim();
@@ -1202,7 +1858,7 @@ class ObsidianzSettingTab extends PluginSettingTab {
           });
       });
 
-    containerEl.createEl("h3", { text: "Автоматизация (Windows и iOS)" });
+    containerEl.createEl("h3", { text: "Автоматизация синхронизации" });
 
     new Setting(containerEl)
       .setName("Автосинхронизация при изменении заметок")
@@ -1216,7 +1872,7 @@ class ObsidianzSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Задержка после правок (сек)")
-      .setDesc("Пауза перед отправкой, чтобы не синхронизировать каждую букву (по умолчанию 10 сек)")
+      .setDesc("Пауза перед отправкой (по умолчанию 10 сек)")
       .addText((text) =>
         text.setValue(String(this.plugin.settings.autoSyncDelaySec)).onChange(async (val) => {
           const n = parseInt(val, 10);
