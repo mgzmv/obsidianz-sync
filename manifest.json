@@ -1,9 +1,9 @@
 {
   "id": "obsidianz-sync",
-  "name": "Obsidianz Sync & Кинотека",
-  "version": "1.2.1",
+  "name": "Obsidianz Google Drive Sync",
+  "version": "2.0.0",
   "minAppVersion": "1.5.0",
-  "description": "Прямая синхронизация с Google Drive (Windows + iOS) и живой поиск/добавление фильмов из HDRezka в вашу Кинотеку.",
+  "description": "Чистая двусторонняя синхронизация хранилища, CSS-сниппетов и плагинов через личный Google Cloud OAuth 2.0 (Windows + iOS, без сторонних серверов и без VPN).",
   "author": "Alisher",
   "isDesktopOnly": false
 }
