@@ -314,15 +314,44 @@ body.theme-dark.obsidianz-psp-theme .nav-file-title.is-active {
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
 }
 
-/* PSP Capsule Tabs */
+/* PSP Capsule Tabs (disable default Chrome-tab bottom corner cutouts ::before/::after) */
+body.theme-dark.obsidianz-psp-theme .workspace-tab-header::before,
+body.theme-dark.obsidianz-psp-theme .workspace-tab-header::after,
+body.theme-dark.obsidianz-psp-theme .workspace-tab-header-inner::after {
+  display: none !important;
+  box-shadow: none !important;
+}
+
+body.theme-dark.obsidianz-psp-theme .workspace-tab-header,
 body.theme-dark.obsidianz-psp-theme .workspace-tab-header.is-active {
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  padding-bottom: 4px !important;
+}
+
+body.theme-dark.obsidianz-psp-theme .workspace-tab-header .workspace-tab-header-inner {
+  border-radius: 9px !important;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+}
+
+body.theme-dark.obsidianz-psp-theme .workspace-tab-header:hover .workspace-tab-header-inner {
+  background: rgba(70, 175, 255, 0.14) !important;
+  border-color: rgba(110, 200, 255, 0.25);
+}
+
+body.theme-dark.obsidianz-psp-theme .workspace-tab-header.is-active .workspace-tab-header-inner {
   background: linear-gradient(
     180deg,
-    rgba(78, 182, 255, 0.26) 0%,
-    rgba(15, 86, 179, 0.22) 100%
+    rgba(100, 202, 255, 0.32) 0%,
+    rgba(22, 118, 228, 0.26) 50%,
+    rgba(11, 78, 178, 0.36) 100%
   ) !important;
-  border-top: 1px solid rgba(145, 222, 255, 0.55);
-  box-shadow: 0 0 14px rgba(40, 165, 255, 0.22);
+  border: 1px solid rgba(135, 220, 255, 0.52) !important;
+  box-shadow:
+    0 0 14px rgba(42, 170, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30) !important;
   color: #ffffff !important;
 }
 
