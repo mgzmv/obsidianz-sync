@@ -152,3 +152,21 @@
   resize: vertical;
   font-family: inherit;
 }
+
+.obsidianz-hdrezka-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 0.86em;
+  cursor: pointer;
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+  white-space: nowrap;
+}
+
+.obsidianz-hdrezka-toolbar-btn:hover {
+  opacity: 0.9;
+}

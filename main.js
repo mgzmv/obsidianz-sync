@@ -590,9 +590,18 @@ class ObsidianzSyncPlugin extends Plugin {
     this.addCommand({
       id: "add-movie",
       name: "🎬 Добавить фильм или сериал в Кинотеку (поиск HDRezka)",
+      hotkeys: [{ modifiers: ["Mod", "Shift"], key: "m" }],
       callback: () => {
         new AddMovieModal(this.app, this).open();
       },
+    });
+
+    this.registerObsidianProtocolHandler("obsidianz-add-movie", () => {
+      new AddMovieModal(this.app, this).open();
+    });
+
+    this.registerObsidianProtocolHandler("obsidianz-sync", () => {
+      this.runSync("bidirectional", true);
     });
 
     this.addCommand({
@@ -668,7 +677,40 @@ class ObsidianzSyncPlugin extends Plugin {
 
     this.setupPolling();
 
+    const injectBaseButtons = () => {
+      const toolbars = document.querySelectorAll(".bases-toolbar");
+      toolbars.forEach((tb) => {
+        if (tb.querySelector(".obsidianz-hdrezka-toolbar-btn")) return;
+        const leafEl = tb.closest(".workspace-leaf-content") || tb.closest(".markdown-embed");
+        const titleText =
+          (leafEl && leafEl.getAttribute("data-type") === "bases"
+            ? (leafEl.querySelector(".view-header-title")?.textContent || "")
+            : (tb.closest(".internal-embed")?.getAttribute("src") || "")) || "";
+        if (
+          titleText.toLowerCase().includes("кино") ||
+          titleText.toLowerCase().includes("фильм") ||
+          titleText.toLowerCase().includes("movie")
+        ) {
+          const btn = document.createElement("div");
+          btn.className = "bases-toolbar-item obsidianz-hdrezka-toolbar-btn";
+          btn.textContent = "🎬 + HDRezka";
+          btn.title = "Найти и добавить фильм или сериал из HDRezka";
+          btn.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            new AddMovieModal(this.app, this).open();
+          });
+          tb.appendChild(btn);
+        }
+      });
+    };
+
+    this.registerEvent(this.app.workspace.on("layout-change", () => setTimeout(injectBaseButtons, 150)));
+    this.registerEvent(this.app.workspace.on("active-leaf-change", () => setTimeout(injectBaseButtons, 150)));
+    this.registerInterval(window.setInterval(injectBaseButtons, 2000));
+
     this.app.workspace.onLayoutReady(() => {
+      setTimeout(injectBaseButtons, 300);
       if (this.isConfigured()) {
         this.runSync("bidirectional", false);
       }
@@ -676,6 +718,9 @@ class ObsidianzSyncPlugin extends Plugin {
   }
 
   onunload() {
+    document
+      .querySelectorAll(".obsidianz-hdrezka-toolbar-btn")
+      .forEach((el) => el.remove());
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
