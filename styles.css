@@ -13,7 +13,7 @@
 
 .obsidianz-status-box {
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: 10px;
   background-color: var(--background-secondary);
   border: 1px solid var(--background-modifier-border);
   margin-bottom: 16px;
@@ -22,12 +22,12 @@
 }
 
 .obsidianz-status-ok {
-  color: var(--color-green);
+  color: #39e5a8;
   font-weight: 600;
 }
 
 .obsidianz-status-err {
-  color: var(--color-red);
+  color: #ff6482;
   font-weight: 600;
 }
 
@@ -37,14 +37,14 @@
   max-height: 220px;
   overflow-y: auto;
   padding: 10px;
-  border-radius: 6px;
+  border-radius: 8px;
   background-color: var(--background-primary-alt);
   border: 1px solid var(--background-modifier-border);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-/* HDRezka Movie Search Modal (Desktop + iOS friendly) */
+/* HDRezka Movie Search Modal */
 .obsidianz-movie-modal {
   max-width: 600px;
 }
@@ -66,7 +66,7 @@
   max-height: 250px;
   overflow-y: auto;
   border: 1px solid var(--background-modifier-border);
-  border-radius: 8px;
+  border-radius: 10px;
   margin-bottom: 14px;
   background: var(--background-secondary);
 }
@@ -79,7 +79,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  transition: background-color 0.12s ease;
+  transition: all 0.14s ease;
 }
 
 .obsidianz-result-item:last-child {
@@ -110,7 +110,7 @@
   font-size: 0.82em;
   font-weight: 700;
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: 999px;
   background-color: var(--interactive-accent);
   color: var(--text-on-accent);
   white-space: nowrap;
@@ -127,7 +127,7 @@
   min-width: 36px;
   height: 36px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: 8px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -135,6 +135,7 @@
 .obsidianz-rating-btn.is-active {
   background-color: var(--interactive-accent) !important;
   color: var(--text-on-accent) !important;
+  box-shadow: 0 0 12px rgba(46, 178, 255, 0.45);
 }
 
 .obsidianz-form-section {
@@ -157,16 +158,273 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 10px;
-  border-radius: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
   font-weight: 600;
   font-size: 0.86em;
   cursor: pointer;
-  background-color: var(--interactive-accent);
-  color: var(--text-on-accent);
+  background: linear-gradient(180deg, #3ec2ff 0%, #0d7be8 100%);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(46, 182, 255, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35);
   white-space: nowrap;
 }
 
 .obsidianz-hdrezka-toolbar-btn:hover {
-  opacity: 0.9;
+  filter: brightness(1.1);
+}
+
+/* ==========================================================================
+   SONY PSP (XMB — XrossMediaBar) DARK THEME
+   Works across Desktop (Windows/macOS/Linux) and iOS (iPhone/iPad)
+   ========================================================================== */
+
+body.theme-dark.obsidianz-psp-theme {
+  --background-primary: #070e1c;
+  --background-primary-alt: #0b1528;
+  --background-secondary: #060b16;
+  --background-secondary-alt: #050912;
+  --background-modifier-border: rgba(88, 178, 255, 0.18);
+  --background-modifier-border-hover: rgba(120, 205, 255, 0.38);
+  --background-modifier-border-focus: rgba(78, 195, 255, 0.65);
+  --background-modifier-hover: rgba(56, 170, 255, 0.14);
+  --background-modifier-active-hover: rgba(56, 170, 255, 0.22);
+  --background-modifier-form-field: rgba(8, 18, 36, 0.82);
+
+  /* Electric PlayStation Cyan / Cobalt Accents */
+  --accent-h: 203;
+  --accent-s: 96%;
+  --accent-l: 56%;
+  --interactive-accent: #1d9bf0;
+  --interactive-accent-hover: #3db2ff;
+  --interactive-normal: rgba(16, 32, 60, 0.85);
+  --interactive-hover: rgba(28, 56, 102, 0.92);
+
+  /* Crisp Ice-White XMB Text */
+  --text-normal: #e8f3ff;
+  --text-muted: #8fb0d4;
+  --text-faint: #56769c;
+  --text-on-accent: #ffffff;
+  --text-accent: #52c5ff;
+  --text-accent-hover: #8be8ff;
+
+  /* PlayStation Sacred Button Colors for Headings & Tags */
+  --h1-color: #f0f8ff;
+  --h2-color: #58c7ff; /* Cross Blue */
+  --h3-color: #39e5a8; /* Triangle Green */
+  --h4-color: #d98aff; /* Square Lavender */
+  --h5-color: #ff6b8b; /* Circle Coral */
+  --tag-color: #74d4ff;
+  --tag-background: rgba(29, 155, 240, 0.16);
+  --tag-background-hover: rgba(29, 155, 240, 0.28);
+
+  --titlebar-background: #050913;
+  --titlebar-background-focused: #060b17;
+  --ribbon-background: #050913;
+  --ribbon-background-collapsed: #050913;
+  --tab-container-background: #050a14;
+  --statusbar-background: rgba(5, 10, 20, 0.88);
+
+  --radius-s: 8px;
+  --radius-m: 12px;
+  --radius-l: 16px;
+}
+
+/* Iconic PSP XMB Midnight Wave Backdrop across main content area */
+body.theme-dark.obsidianz-psp-theme .workspace-split.mod-root .workspace-leaf-content {
+  background-color: #070e1c;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 700' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='w1' x1='0%25' y1='0%25' x2='100%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%230077ff' stop-opacity='0.04'/%3E%3Cstop offset='50%25' stop-color='%2338c8ff' stop-opacity='0.18'/%3E%3Cstop offset='100%25' stop-color='%231d5eff' stop-opacity='0.06'/%3E%3C/linearGradient%3E%3ClinearGradient id='w2' x1='100%25' y1='0%25' x2='0%25' y2='0%25'%3E%3Cstop offset='0%25' stop-color='%2300e1ff' stop-opacity='0.04'/%3E%3Cstop offset='45%25' stop-color='%232997ff' stop-opacity='0.14'/%3E%3Cstop offset='100%25' stop-color='%235b4dff' stop-opacity='0.05'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M0,390 C320,250 680,520 1060,340 C1240,255 1360,295 1440,275 L1440,510 C1280,535 1040,420 720,490 C380,565 160,460 0,495 Z' fill='url(%23w1)'/%3E%3Cpath d='M0,390 C320,250 680,520 1060,340 C1240,255 1360,295 1440,275' fill='none' stroke='%2368d4ff' stroke-opacity='0.28' stroke-width='1.6'/%3E%3Cpath d='M0,455 C380,560 760,260 1150,405 C1300,460 1385,430 1440,405 L1440,620 C1180,600 880,480 510,560 C240,615 90,560 0,575 Z' fill='url(%23w2)'/%3E%3Cpath d='M0,455 C380,560 760,260 1150,405 C1300,460 1385,430 1440,405' fill='none' stroke='%2342aaff' stroke-opacity='0.22' stroke-width='1.3'/%3E%3C/svg%3E"),
+    radial-gradient(ellipse at 72% 28%, rgba(20, 145, 255, 0.16) 0%, transparent 58%),
+    radial-gradient(ellipse at 18% 78%, rgba(0, 195, 255, 0.10) 0%, transparent 52%),
+    linear-gradient(160deg, #050a15 0%, #09152b 48%, #050c1a 100%);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  background-repeat: no-repeat;
+  background-attachment: local;
+}
+
+/* Transparent inner scrollers so PSP XMB waves shine through smoothly */
+body.theme-dark.obsidianz-psp-theme .markdown-reading-view,
+body.theme-dark.obsidianz-psp-theme .markdown-preview-view,
+body.theme-dark.obsidianz-psp-theme .markdown-source-view.mod-cm6 .cm-scroller,
+body.theme-dark.obsidianz-psp-theme .bases-view,
+body.theme-dark.obsidianz-psp-theme .view-header {
+  background-color: transparent !important;
+}
+
+body.theme-dark.obsidianz-psp-theme .view-header {
+  border-bottom: 1px solid rgba(90, 185, 255, 0.16);
+  backdrop-filter: blur(8px);
+}
+
+/* Smoked Sapphire Glass Left Sidebar & Ribbon */
+body.theme-dark.obsidianz-psp-theme .workspace-ribbon.mod-left {
+  background: linear-gradient(180deg, #040812 0%, #081226 100%);
+  border-right: 1px solid rgba(90, 180, 255, 0.18);
+}
+
+body.theme-dark.obsidianz-psp-theme .side-dock-ribbon-action {
+  color: #7fb4e8;
+  border-radius: 10px;
+  transition: all 0.16s ease;
+}
+
+body.theme-dark.obsidianz-psp-theme .side-dock-ribbon-action:hover {
+  color: #ffffff;
+  background: linear-gradient(180deg, rgba(84, 192, 255, 0.30) 0%, rgba(16, 108, 220, 0.30) 100%);
+  box-shadow: 0 0 12px rgba(56, 184, 255, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+body.theme-dark.obsidianz-psp-theme .mod-left-split .workspace-leaf-content {
+  background: linear-gradient(180deg, #060b16 0%, #081326 100%);
+}
+
+/* Classic PSP XMB Glossy Selection Pill for File Explorer & Navigation */
+body.theme-dark.obsidianz-psp-theme .nav-file-title,
+body.theme-dark.obsidianz-psp-theme .nav-folder-title {
+  border-radius: 9px;
+  margin: 2px 6px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+}
+
+body.theme-dark.obsidianz-psp-theme .nav-file-title:hover,
+body.theme-dark.obsidianz-psp-theme .nav-folder-title:hover {
+  background: linear-gradient(
+    180deg,
+    rgba(95, 195, 255, 0.18) 0%,
+    rgba(22, 110, 215, 0.16) 100%
+  );
+  border-color: rgba(110, 200, 255, 0.28);
+  color: #ffffff;
+}
+
+body.theme-dark.obsidianz-psp-theme .nav-file-title.is-active {
+  background: linear-gradient(
+    180deg,
+    rgba(105, 205, 255, 0.34) 0%,
+    rgba(24, 122, 232, 0.28) 50%,
+    rgba(12, 82, 185, 0.38) 100%
+  ) !important;
+  border: 1px solid rgba(135, 220, 255, 0.55);
+  box-shadow:
+    0 0 16px rgba(45, 175, 255, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  color: #ffffff !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+}
+
+/* PSP Capsule Tabs */
+body.theme-dark.obsidianz-psp-theme .workspace-tab-header.is-active {
+  background: linear-gradient(
+    180deg,
+    rgba(78, 182, 255, 0.26) 0%,
+    rgba(15, 86, 179, 0.22) 100%
+  ) !important;
+  border-top: 1px solid rgba(145, 222, 255, 0.55);
+  box-shadow: 0 0 14px rgba(40, 165, 255, 0.22);
+  color: #ffffff !important;
+}
+
+/* PSP UMD / XMB Glossy Media Cards inside Кинотека.base */
+body.theme-dark.obsidianz-psp-theme .bases-toolbar {
+  background: rgba(9, 20, 40, 0.68);
+  border: 1px solid rgba(95, 188, 255, 0.22);
+  border-radius: 12px;
+  padding: 4px 10px;
+  margin-bottom: 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 4px 16px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+}
+
+body.theme-dark.obsidianz-psp-theme .bases-cards-item {
+  background: linear-gradient(
+    165deg,
+    rgba(17, 34, 66, 0.86) 0%,
+    rgba(8, 17, 35, 0.92) 100%
+  ) !important;
+  border: 1px solid rgba(100, 192, 255, 0.26) !important;
+  border-radius: 14px !important;
+  overflow: hidden;
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s ease, border-color 0.2s ease !important;
+}
+
+body.theme-dark.obsidianz-psp-theme .bases-cards-item:hover {
+  transform: translateY(-4px) scale(1.015);
+  border-color: rgba(135, 224, 255, 0.72) !important;
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.70),
+    0 0 22px rgba(42, 180, 255, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+}
+
+body.theme-dark.obsidianz-psp-theme .bases-cards-property.mod-title {
+  color: #f4faff !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+
+body.theme-dark.obsidianz-psp-theme .bases-cards-label {
+  color: #67b8f7 !important;
+  text-transform: uppercase;
+  font-size: 0.72em !important;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+}
+
+/* Glossy PSP Buttons, Modals, Callouts & Status Bar HUD */
+body.theme-dark.obsidianz-psp-theme button.mod-cta {
+  background: linear-gradient(
+    180deg,
+    #4dc5ff 0%,
+    #1683eb 52%,
+    #0b60c2 100%
+  ) !important;
+  border: 1px solid rgba(160, 230, 255, 0.6) !important;
+  border-radius: 999px !important;
+  box-shadow:
+    0 0 14px rgba(40, 170, 255, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42) !important;
+  color: #ffffff !important;
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+body.theme-dark.obsidianz-psp-theme .modal,
+body.theme-dark.obsidianz-psp-theme .prompt {
+  background: linear-gradient(165deg, rgba(13, 27, 52, 0.95) 0%, rgba(6, 13, 27, 0.97) 100%) !important;
+  border: 1px solid rgba(110, 200, 255, 0.38) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.75),
+    0 0 30px rgba(25, 150, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+  backdrop-filter: blur(16px);
+}
+
+body.theme-dark.obsidianz-psp-theme .callout {
+  background: linear-gradient(135deg, rgba(16, 36, 68, 0.65) 0%, rgba(9, 20, 40, 0.72) 100%) !important;
+  border: 1px solid rgba(90, 185, 255, 0.26) !important;
+  border-radius: 12px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+}
+
+body.theme-dark.obsidianz-psp-theme .inline-title,
+body.theme-dark.obsidianz-psp-theme .markdown-rendered h1 {
+  text-shadow: 0 0 18px rgba(64, 185, 255, 0.28);
+  letter-spacing: 0.01em;
+}
+
+body.theme-dark.obsidianz-psp-theme .status-bar {
+  background: linear-gradient(180deg, rgba(14, 30, 58, 0.90) 0%, rgba(6, 13, 28, 0.95) 100%) !important;
+  border: 1px solid rgba(105, 198, 255, 0.32) !important;
+  border-radius: 999px !important;
+  padding: 3px 12px !important;
+  margin: 0 8px 6px 0 !important;
+  box-shadow: 0 0 14px rgba(0, 150, 255, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  color: #bfe4ff !important;
 }

@@ -26,6 +26,7 @@ const DEFAULT_SETTINGS = {
   showNotices: false,
   hdrezkaDomain: "https://hdrezka.name",
   moviesFolder: "Кинотека/Фильмы",
+  pspTheme: true,
   rootFolderId: "",
   lastSyncTime: 0,
   lastSyncSummary: "Ещё не синхронизировано",
@@ -560,6 +561,7 @@ class AddMovieModal extends Modal {
 class ObsidianzSyncPlugin extends Plugin {
   async onload() {
     await this.loadSettings();
+    this.applyPspTheme();
 
     this.accessToken = null;
     this.accessTokenExpiresAt = 0;
@@ -684,11 +686,12 @@ class ObsidianzSyncPlugin extends Plugin {
       const toolbars = document.querySelectorAll(".bases-toolbar");
       toolbars.forEach((tb) => {
         if (tb.querySelector(".obsidianz-hdrezka-toolbar-btn")) return;
-        const leafEl = tb.closest(".workspace-leaf-content") || tb.closest(".markdown-embed");
+        const leafEl = tb.closest(".workspace-leaf-content");
+        const embedEl = tb.closest(".internal-embed");
         const titleText =
-          (leafEl && leafEl.getAttribute("data-type") === "bases"
-            ? (leafEl.querySelector(".view-header-title")?.textContent || "")
-            : (tb.closest(".internal-embed")?.getAttribute("src") || "")) || "";
+          (leafEl?.querySelector(".view-header-title")?.textContent || "") +
+          " " +
+          (embedEl?.getAttribute("src") || "");
         if (
           titleText.toLowerCase().includes("кино") ||
           titleText.toLowerCase().includes("фильм") ||
@@ -721,6 +724,7 @@ class ObsidianzSyncPlugin extends Plugin {
   }
 
   onunload() {
+    document.body.classList.remove("obsidianz-psp-theme");
     document
       .querySelectorAll(".obsidianz-hdrezka-toolbar-btn")
       .forEach((el) => el.remove());
@@ -996,6 +1000,14 @@ class ObsidianzSyncPlugin extends Plugin {
   }
 
   // --- Sync Configuration & Helpers ---
+  applyPspTheme() {
+    if (this.settings.pspTheme) {
+      document.body.classList.add("obsidianz-psp-theme");
+    } else {
+      document.body.classList.remove("obsidianz-psp-theme");
+    }
+  }
+
   isConfigured() {
     return Boolean(
       this.settings.clientId.trim() &&
@@ -1893,6 +1905,17 @@ class ObsidianzSettingTab extends PluginSettingTab {
             this.plugin.settings.moviesFolder = val.trim() || "Кинотека/Фильмы";
             await this.plugin.saveSettings();
           })
+      );
+
+    new Setting(containerEl)
+      .setName("🎮 Тема оформления Sony PSP (XMB Dark)")
+      .setDesc("Глубокий тёмно-синий фон XMB с неоновыми волнами, глянцевыми карточками и подсветкой в стиле PSP (работает на ПК и iPhone)")
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.pspTheme).onChange(async (val) => {
+          this.plugin.settings.pspTheme = val;
+          this.plugin.applyPspTheme();
+          await this.plugin.saveSettings();
+        })
       );
 
     containerEl.createEl("h3", { text: "Ключи Google Cloud OAuth 2.0 (Obsidianz)" });
