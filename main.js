@@ -73,10 +73,11 @@ function isAllowedConfigPath(normPath, configDir, settings) {
     if (normPath.startsWith(plugPrefix)) {
       const rest = normPath.slice(plugPrefix.length);
       const parts = rest.split("/");
-      // Strictly sync ONLY code assets of other plugins (never data.json secrets!)
+      // Sync ONLY lightweight custom obsidianz-* modules (exclude heavy store plugins like Excalidraw and data.json secrets)
       if (
         parts.length === 2 &&
         parts[0] &&
+        parts[0].startsWith("obsidianz-") &&
         parts[0] !== PLUGIN_ID &&
         (parts[1] === "manifest.json" || parts[1] === "main.js" || parts[1] === "styles.css")
       ) {
