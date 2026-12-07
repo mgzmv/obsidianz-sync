@@ -247,8 +247,11 @@ function parseHdrezkaAjaxHtml(html, baseDomain) {
     if (!title) continue;
 
     const ratingEl = a.querySelector(".rating i");
-    const kpRatingRaw = ratingEl ? parseFloat(ratingEl.textContent.trim()) : NaN;
-    const kpRating = !isNaN(kpRatingRaw) ? kpRatingRaw : null;
+    const ratingTitle = (ratingEl && ratingEl.getAttribute("title")) || "";
+    const ratingVal = ratingEl ? parseFloat(ratingEl.textContent.trim()) : NaN;
+    // Keep rating from search dropdown ONLY if HDRezka explicitly marked it as IMDb
+    const imdbFromSearch =
+      !isNaN(ratingVal) && /imdb/i.test(ratingTitle) ? ratingVal : null;
 
     // Extract text outside .enty and .rating, e.g. " (Interstellar, 2014)"
     const clone = a.cloneNode(true);
@@ -302,7 +305,7 @@ function parseHdrezkaAjaxHtml(html, baseDomain) {
       year,
       type,
       genre,
-      kpRating,
+      imdbRating: imdbFromSearch,
       hdrezkaUrl: href,
       rawMeta: inner,
     });
@@ -448,7 +451,7 @@ class AddMovieModal extends Modal {
           item.type,
           item.genre,
           item.origTitle,
-          item.kpRating ? `КП ${item.kpRating}` : "",
+          item.imdbRating ? `IMDb ${item.imdbRating}` : "",
         ]
           .filter(Boolean)
           .join(" • "),
@@ -490,8 +493,8 @@ class AddMovieModal extends Modal {
               .filter(Boolean)
               .join(" • "),
           });
-          if (item.kpRating) {
-            row.createSpan({ cls: "obsidianz-kp-badge", text: `КП ${item.kpRating}` });
+          if (item.imdbRating) {
+            row.createSpan({ cls: "obsidianz-kp-badge", text: `IMDb ${item.imdbRating}` });
           }
           row.onclick = () => selectMovie(item, row);
           if (idx === 0) {
@@ -757,6 +760,9 @@ class ObsidianzSyncPlugin extends Plugin {
     let poster = "";
     let cast = "";
     let imdbId = "";
+    let imdbRating = item.imdbRating || null;
+    let director = "";
+    let runtime = "";
     let synopsis = "";
 
     const primaryLookup = (item.origTitle || item.title || "")
@@ -772,7 +778,7 @@ class ObsidianzSyncPlugin extends Plugin {
         throw: false,
       });
       if (res.status >= 200 && res.status < 300 && res.json && Array.isArray(res.json.d)) {
-        const candidates = res.json.d.filter((d) => d && d.i && d.i.imageUrl);
+        const candidates = res.json.d.filter((d) => d && d.id && d.id.startsWith("tt"));
         let best = null;
         if (item.year) {
           best =
@@ -783,9 +789,37 @@ class ObsidianzSyncPlugin extends Plugin {
           best = candidates[0];
         }
         if (best) {
-          poster = best.i.imageUrl.replace(/\._V1_.*\.jpg$/i, "._V1_QL85_UX600_.jpg");
+          if (best.i && best.i.imageUrl) {
+            poster = best.i.imageUrl.replace(/\._V1_.*\.jpg$/i, "._V1_QL85_UX600_.jpg");
+          }
           cast = best.s || "";
           imdbId = best.id || "";
+        }
+      }
+
+      // Fetch official IMDb rating, director, and runtime via Cinemeta IMDb catalog
+      if (imdbId) {
+        const mediaKind = item.type === "Сериал" ? "series" : "movie";
+        const tryKinds = mediaKind === "series" ? ["series", "movie"] : ["movie", "series"];
+        for (const kind of tryKinds) {
+          const metaRes = await requestUrl({
+            url: `https://v3-cinemeta.strem.io/meta/${kind}/${encodeURIComponent(imdbId)}.json`,
+            method: "GET",
+            throw: false,
+          });
+          if (metaRes.status === 200 && metaRes.json && metaRes.json.meta) {
+            const m = metaRes.json.meta;
+            if (m.imdbRating && !isNaN(parseFloat(m.imdbRating))) {
+              imdbRating = parseFloat(m.imdbRating);
+            }
+            if (Array.isArray(m.director) && m.director.length > 0) {
+              director = m.director.join(", ");
+            }
+            if (m.runtime) {
+              runtime = String(m.runtime).replace(/\s*min$/i, " мин");
+            }
+            break;
+          }
         }
       }
     })();
@@ -815,7 +849,7 @@ class ObsidianzSyncPlugin extends Plugin {
     })();
 
     await Promise.allSettled([imdbTask, wikiTask]);
-    return { poster, cast, imdbId, synopsis };
+    return { poster, cast, imdbId, imdbRating, director, runtime, synopsis };
   }
 
   async createMovieCardFromItem(item, opts = {}) {
@@ -842,11 +876,13 @@ class ObsidianzSyncPlugin extends Plugin {
       `type: ${yamlQuote(item.type || "Фильм")}`,
       `genre: ${yamlQuote(item.genre || "")}`,
       item.year ? `year: ${item.year}` : `year: `,
+      `director: ${yamlQuote(extra.director || "")}`,
+      `runtime: ${yamlQuote(extra.runtime || "")}`,
       `status: ${yamlQuote(status)}`,
       myRating !== null && myRating !== "" ? `my_rating: ${Number(myRating)}` : `my_rating: `,
-      item.kpRating !== null && item.kpRating !== undefined
-        ? `kp_rating: ${Number(item.kpRating)}`
-        : `kp_rating: `,
+      extra.imdbRating !== null && extra.imdbRating !== undefined
+        ? `imdb_rating: ${Number(extra.imdbRating)}`
+        : `imdb_rating: `,
       watchedDate ? `watched_date: ${watchedDate}` : `watched_date: `,
       `poster: ${yamlQuote(extra.poster || "")}`,
       `hdrezka_url: ${yamlQuote(item.hdrezkaUrl || "")}`,
@@ -861,7 +897,8 @@ class ObsidianzSyncPlugin extends Plugin {
       item.type ? `**${item.type}**` : "",
       item.genre ? item.genre : "",
       item.year ? `${item.year}` : "",
-      item.kpRating ? `Кинопоиск: **${item.kpRating}**` : "",
+      extra.runtime ? extra.runtime : "",
+      extra.imdbRating ? `IMDb: **${extra.imdbRating}**` : "",
       myRating !== null && myRating !== "" ? `Моя оценка: **⭐ ${myRating}/10**` : "",
     ]
       .filter(Boolean)
@@ -874,6 +911,7 @@ class ObsidianzSyncPlugin extends Plugin {
       badges,
       "",
       item.hdrezkaUrl ? `▶️ **[Смотреть на HDRezka](${item.hdrezkaUrl})**` : "",
+      extra.director ? `\n**Режиссёр:** ${extra.director}` : "",
       extra.cast ? `\n**В ролях:** ${extra.cast}` : "",
       extra.poster ? `\n![Постер|240](${extra.poster})` : "",
       "",
